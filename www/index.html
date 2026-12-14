@@ -7,7 +7,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: #F8FAFC; color: #0F172A; padding-bottom: 80px; }
+    body { background: #F8FAFC; color: #0F172A; padding-bottom: 96px; }
     header { background: #FFFFFF; padding: 16px; border-bottom: 1px solid #E2E8F0; position: sticky; top: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center; }
     .brand { font-size: 22px; font-weight: 800; color: #0F172A; display: flex; align-items: center; gap: 8px; }
     .brand-dot { width: 12px; height: 12px; border-radius: 50%; background: #FF6B00; display: inline-block; }
@@ -22,9 +22,11 @@
     .card-price { font-size: 17px; font-weight: 800; color: #16A34A; margin: 6px 0; }
     .card-meta { font-size: 12px; color: #64748B; display: flex; justify-content: space-between; margin-top: 8px; }
     .auth-box { background: #FFFFFF; padding: 20px; border-radius: 16px; border: 1px solid #E2E8F0; margin-top: 20px; }
-    input { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #CBD5E1; border-radius: 10px; font-size: 15px; }
+    input, select, textarea { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #CBD5E1; border-radius: 10px; font-size: 15px; background: #FFFFFF; color: #0F172A; }
     button.primary { width: 100%; padding: 14px; background: #FF6B00; color: #FFFFFF; border: none; border-radius: 12px; font-size: 16px; font-weight: 700; margin-top: 8px; }
     .status { font-size: 13px; color: #475569; margin-top: 10px; text-align: center; }
+    .fab { position: fixed; right: 16px; bottom: 24px; padding: 14px 20px; background: #FF6B00; color: #FFFFFF; border: none; border-radius: 30px; font-size: 15px; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+    .cancel { width: 100%; padding: 12px; background: #FFFFFF; color: #475569; border: 1px solid #CBD5E1; border-radius: 12px; font-size: 14px; font-weight: 600; margin-top: 8px; }
   </style>
 </head>
 <body>
@@ -52,8 +54,25 @@
       <div class="status" id="authStatus"></div>
     </div>
 
+    <div id="postSection" class="auth-box" style="display:none; margin-top:0;">
+      <h3 style="margin-bottom:6px;">Novo anúncio</h3>
+      <select id="postType">
+        <option value="classified">Desapego</option>
+        <option value="offer">Oferta Local</option>
+        <option value="community">Mural do Bairro</option>
+      </select>
+      <input type="text" id="postTitle" maxlength="80" placeholder="Título" />
+      <textarea id="postDesc" maxlength="1000" rows="4" placeholder="Descrição (opcional)"></textarea>
+      <input type="text" id="postPrice" inputmode="decimal" placeholder="Preço em R$ (opcional)" />
+      <button class="primary" id="postButton" onclick="publishPost()">Publicar</button>
+      <button class="cancel" onclick="closeForm()">Cancelar</button>
+      <div class="status" id="postStatus"></div>
+    </div>
+
     <div id="feedSection" style="display:none;">
+      <div class="status" id="profileError" style="color:#DC2626; margin:0 0 10px; display:none;"></div>
       <div id="feedList"></div>
+      <button class="fab" onclick="openForm()">+ Publicar</button>
     </div>
   </div>
 
@@ -79,7 +98,65 @@
         p_lat: hasGPS ? currentLat : null,
         p_lng: hasGPS ? currentLng : null
       });
-      if (error) console.error('Erro ao salvar perfil:', error.message);
+      const box = document.getElementById('profileError');
+      box.textContent = error ? 'Perfil não salvo: ' + error.message : '';
+      box.style.display = error ? 'block' : 'none';
+      return error;
+    }
+
+    function openForm() {
+      document.getElementById('postStatus').textContent = '';
+      document.getElementById('feedSection').style.display = 'none';
+      document.getElementById('postSection').style.display = 'block';
+      window.scrollTo(0, 0);
+    }
+
+    function closeForm() {
+      document.getElementById('postSection').style.display = 'none';
+      document.getElementById('feedSection').style.display = 'block';
+    }
+
+    // Aceita 25 | 25,50 | 1.500 | 1.500,00
+    function parsePrice(text) {
+      let t = text.replace(/R\$|\s/g, '');
+      if (!t) return 0;
+      if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+      else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+      return /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : null;
+    }
+
+    async function publishPost() {
+      const status = document.getElementById('postStatus');
+      const button = document.getElementById('postButton');
+      const title = document.getElementById('postTitle').value.trim();
+      const price = parsePrice(document.getElementById('postPrice').value);
+
+      if (!title) { status.textContent = 'Escreva um título.'; return; }
+      if (price === null) { status.textContent = 'Preço inválido. Exemplo: 25,50'; return; }
+      if (!hasGPS) { status.textContent = 'Ative o GPS, feche e abra o app para publicar.'; return; }
+
+      button.disabled = true;
+      status.textContent = 'Publicando...';
+
+      const profileError = await saveProfile();
+      const { error } = profileError ? { error: profileError } : await sb.rpc('create_post', {
+        p_type: document.getElementById('postType').value,
+        p_title: title,
+        p_description: document.getElementById('postDesc').value.trim() || null,
+        p_price: price,
+        p_lat: currentLat,
+        p_lng: currentLng
+      });
+
+      button.disabled = false;
+      if (error) {
+        status.textContent = 'Erro: ' + error.message;
+        return;
+      }
+
+      ['postTitle', 'postDesc', 'postPrice'].forEach(id => document.getElementById(id).value = '');
+      closeForm();
+      setFilter(null, document.querySelector('.tab'));
     }
 
     function detectGPS() {
@@ -157,6 +234,7 @@
 
     function setFilter(type, btn) {
       currentFilter = type;
+      if (isLoggedIn) closeForm();
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       btn.classList.add('active');
       loadFeed();
