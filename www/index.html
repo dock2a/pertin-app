@@ -66,6 +66,21 @@
     let currentLng = -50.3906;
     let currentFilter = null;
     let isLoggedIn = false;
+    let hasGPS = false;
+
+    // Impede que o texto de um anúncio vire código na tela
+    function esc(value) {
+      return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    async function saveProfile(name) {
+      const { error } = await sb.rpc('save_profile', {
+        p_name: name || null,
+        p_lat: hasGPS ? currentLat : null,
+        p_lng: hasGPS ? currentLng : null
+      });
+      if (error) console.error('Erro ao salvar perfil:', error.message);
+    }
 
     function detectGPS() {
       if (!navigator.geolocation) {
@@ -77,8 +92,12 @@
         (pos) => {
           currentLat = pos.coords.latitude;
           currentLng = pos.coords.longitude;
+          hasGPS = true;
           document.getElementById('locBadge').textContent = 'GPS Ativo · 5 km';
-          if (isLoggedIn) loadFeed();
+          if (isLoggedIn) {
+            saveProfile();
+            loadFeed();
+          }
         },
         () => {
           document.getElementById('locBadge').textContent = 'Local padrão · 5 km';
@@ -95,6 +114,7 @@
         isLoggedIn = true;
         document.getElementById('authSection').style.display = 'none';
         document.getElementById('feedSection').style.display = 'block';
+        saveProfile();
         loadFeed();
       } else {
         isLoggedIn = false;
@@ -104,7 +124,7 @@
     }
 
     async function handleAuth() {
-      const name = document.getElementById('userName').value.trim() || 'Vizinho';
+      const name = document.getElementById('userName').value.trim();
       const email = document.getElementById('userEmail').value.trim();
       const password = document.getElementById('userPass').value.trim();
       const status = document.getElementById('authStatus');
@@ -126,14 +146,13 @@
         data = signUp.data;
       }
 
-      if (data.user) {
-        await sb.from('users').upsert({
-          id: data.user.id,
-          name: name,
-          location: `POINT(${currentLng} ${currentLat})`
-        });
-        checkSession();
+      if (!data.session) {
+        status.textContent = 'Confirme seu e-mail para entrar.';
+        return;
       }
+
+      await saveProfile(name);
+      checkSession();
     }
 
     function setFilter(type, btn) {
@@ -167,13 +186,13 @@
       const labels = { classified: 'Desapego', offer: 'Oferta Local', community: 'Mural do Bairro' };
       list.innerHTML = data.map(item => `
         <div class="card">
-          <div class="card-type">${labels[item.type] || item.type} · ${item.distance_km} km</div>
-          <div class="card-title">${item.title}</div>
-          <p style="font-size:13px; color:#475569;">${item.description || ''}</p>
+          <div class="card-type">${esc(labels[item.type] || item.type)} · ${esc(item.distance_km)} km</div>
+          <div class="card-title">${esc(item.title)}</div>
+          <p style="font-size:13px; color:#475569;">${esc(item.description)}</p>
           ${Number(item.price) > 0 ? `<div class="card-price">R$ ${Number(item.price).toFixed(2).replace('.', ',')}</div>` : ''}
           <div class="card-meta">
-            <span>${item.store_name || item.author_name}</span>
-            <span>🌡️ ${item.author_temp}°</span>
+            <span>${esc(item.store_name || item.author_name)}</span>
+            <span>🌡️ ${esc(item.author_temp)}°</span>
           </div>
         </div>
       `).join('');
