@@ -1,0 +1,8 @@
+{
+  "appId": "com.pertin.bairro",
+  "appName": "Pertin",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
