@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pertin</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #F8FAFC; color: #0F172A; padding-bottom: 80px; }
+    header { background: #FFFFFF; padding: 16px; border-bottom: 1px solid #E2E8F0; position: sticky; top: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center; }
+    .brand { font-size: 22px; font-weight: 800; color: #0F172A; display: flex; align-items: center; gap: 8px; }
+    .brand-dot { width: 12px; height: 12px; border-radius: 50%; background: #FF6B00; display: inline-block; }
+    .badge-loc { background: #FFF7ED; color: #EA580C; font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 20px; border: 1px solid #FFEDD5; }
+    .tabs { display: flex; gap: 8px; padding: 12px 16px; overflow-x: auto; background: #FFFFFF; border-bottom: 1px solid #E2E8F0; }
+    .tab { padding: 8px 14px; border-radius: 20px; border: 1px solid #CBD5E1; background: #FFFFFF; font-size: 13px; font-weight: 600; color: #475569; white-space: nowrap; }
+    .tab.active { background: #FF6B00; color: #FFFFFF; border-color: #FF6B00; }
+    .container { padding: 16px; max-width: 600px; margin: 0 auto; }
+    .card { background: #FFFFFF; border-radius: 14px; padding: 14px; margin-bottom: 12px; border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+    .card-type { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #FF6B00; margin-bottom: 4px; }
+    .card-title { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+    .card-price { font-size: 17px; font-weight: 800; color: #16A34A; margin: 6px 0; }
+    .card-meta { font-size: 12px; color: #64748B; display: flex; justify-content: space-between; margin-top: 8px; }
+    .auth-box { background: #FFFFFF; padding: 20px; border-radius: 16px; border: 1px solid #E2E8F0; margin-top: 20px; }
+    input { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #CBD5E1; border-radius: 10px; font-size: 15px; }
+    button.primary { width: 100%; padding: 14px; background: #FF6B00; color: #FFFFFF; border: none; border-radius: 12px; font-size: 16px; font-weight: 700; margin-top: 8px; }
+    .status { font-size: 13px; color: #475569; margin-top: 10px; text-align: center; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand"><span class="brand-dot"></span> Pertin</div>
+    <div class="badge-loc" id="locBadge">Buscando GPS...</div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" onclick="setFilter(null, this)">Tudo</button>
+    <button class="tab" onclick="setFilter('classified', this)">Desapegos</button>
+    <button class="tab" onclick="setFilter('offer', this)">Ofertas Locais</button>
+    <button class="tab" onclick="setFilter('community', this)">Mural</button>
+  </div>
+
+  <div class="container">
+    <div id="authSection" class="auth-box" style="display:none;">
+      <h3 style="margin-bottom:6px;">Entrar no Pertin</h3>
+      <p style="font-size:13px; color:#64748B; margin-bottom:10px;">Conecte-se com seus vizinhos e comércios do bairro.</p>
+      <input type="text" id="userName" placeholder="Seu nome (ex: Osiel)" />
+      <input type="email" id="userEmail" placeholder="Seu e-mail" />
+      <input type="password" id="userPass" placeholder="Crie ou digite sua senha" />
+      <button class="primary" onclick="handleAuth()">Entrar / Criar Conta</button>
+      <div class="status" id="authStatus"></div>
+    </div>
+
+    <div id="feedSection" style="display:none;">
+      <div id="feedList"></div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://sugyoqfkwhzekevljlbj.supabase.co';
+    const SUPABASE_KEY = 'COLE_SUA_CHAVE_AQUI';
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let currentLat = -26.1772;
+    let currentLng = -50.3906;
+    let currentFilter = null;
+
+    function detectGPS() {
+      if (!navigator.geolocation) {
+        document.getElementById('locBadge').textContent = 'Raio 5 km';
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          currentLat = pos.coords.latitude;
+          currentLng = pos.coords.longitude;
+          document.getElementById('locBadge').textContent = 'GPS Ativo · 5 km';
+          loadFeed();
+        },
+        () => {
+          document.getElementById('locBadge').textContent = 'Local padrão · 5 km';
+          loadFeed();
+        }
+      );
+    }
+
+    async function checkSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) {
+        document.getElementById('authSection').style.display = 'none';
+        document.getElementById('feedSection').style.display = 'block';
+        detectGPS();
+      } else {
+        document.getElementById('authSection').style.display = 'block';
+        document.getElementById('feedSection').style.display = 'none';
+      }
+    }
+
+    async function handleAuth() {
+      const name = document.getElementById('userName').value.trim() || 'Vizinho';
+      const email = document.getElementById('userEmail').value.trim();
+      const password = document.getElementById('userPass').value.trim();
+      const status = document.getElementById('authStatus');
+
+      if (!email || !password) {
+        status.textContent = 'Preencha e-mail e senha.';
+        return;
+      }
+
+      status.textContent = 'Conectando...';
+      let { data, error } = await sb.auth.signInWithPassword({ email, password });
+
+      if (error) {
+        const signUp = await sb.auth.signUp({ email, password });
+        if (signUp.error) {
+          status.textContent = 'Erro: ' + signUp.error.message;
+          return;
+        }
+        data = signUp.data;
+      }
+
+      if (data.user) {
+        await sb.from('users').upsert({
+          id: data.user.id,
+          name: name,
+          location: `POINT(${currentLng} ${currentLat})`
+        });
+        checkSession();
+      }
+    }
+
+    function setFilter(type, btn) {
+      currentFilter = type;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      btn.classList.add('active');
+      loadFeed();
+    }
+
+    async function loadFeed() {
+      const list = document.getElementById('feedList');
+      list.innerHTML = '<div class="status">Buscando novidades perto de você...</div>';
+
+      const { data, error } = await sb.rpc('get_nearby_feed', {
+        user_lat: currentLat,
+        user_lng: currentLng,
+        radius_meters: 5000,
+        filter_type: currentFilter
+      });
+
+      if (error) {
+        list.innerHTML = `<div class="status">Erro ao carregar: ${error.message}</div>`;
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        list.innerHTML = '<div class="card"><div class="card-title">Nenhum anúncio num raio de 5 km ainda</div><p style="font-size:13px; color:#64748B; margin-top:6px;">Seja o primeiro vizinho ou lojista a publicar na região!</p></div>';
+        return;
+      }
+
+      const labels = { classified: 'Desapego', offer: 'Oferta Local', community: 'Mural do Bairro' };
+      list.innerHTML = data.map(item => `
+        <div class="card">
+          <div class="card-type">${labels[item.type] || item.type} · ${item.distance_km} km</div>
+          <div class="card-title">${item.title}</div>
+          <p style="font-size:13px; color:#475569;">${item.description || ''}</p>
+          ${Number(item.price) > 0 ? `<div class="card-price">R$ ${Number(item.price).toFixed(2).replace('.', ',')}</div>` : ''}
+          <div class="card-meta">
+            <span>${item.store_name || item.author_name}</span>
+            <span>🌡️ ${item.author_temp}°</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    checkSession();
+  </script>
+</body>
+</html>
