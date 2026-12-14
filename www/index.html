@@ -27,9 +27,15 @@
     .status { font-size: 13px; color: #475569; margin-top: 10px; text-align: center; }
     .fab { position: fixed; right: 16px; bottom: 24px; padding: 14px 20px; background: #FF6B00; color: #FFFFFF; border: none; border-radius: 30px; font-size: 15px; font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
     .cancel { width: 100%; padding: 12px; background: #FFFFFF; color: #475569; border: 1px solid #CBD5E1; border-radius: 12px; font-size: 14px; font-weight: 600; margin-top: 8px; }
+    #intro { position: fixed; inset: 0; z-index: 100; background: #FE6902; }
+    #intro video { width: 100%; height: 100%; object-fit: cover; }
   </style>
 </head>
 <body>
+
+  <div id="intro" onclick="closeIntro()">
+    <video id="introVideo" src="intro.mp4" playsinline preload="auto" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
+  </div>
 
   <header>
     <div class="brand"><span class="brand-dot"></span> Pertin</div>
@@ -276,6 +282,26 @@
       `).join('');
     }
 
+    // Vídeo de abertura: fecha ao terminar, ao tocar na tela ou se der erro
+    function closeIntro() {
+      const intro = document.getElementById('intro');
+      if (!intro) return;
+      document.getElementById('introVideo').pause();
+      intro.remove();
+    }
+
+    function playIntro() {
+      const video = document.getElementById('introVideo');
+      video.onended = closeIntro;
+      video.onerror = closeIntro;
+      video.play().catch(() => {
+        video.muted = true;
+        video.play().catch(closeIntro);
+      });
+      setTimeout(closeIntro, 13000);
+    }
+
+    playIntro();
     checkSession();
   </script>
 </body>
