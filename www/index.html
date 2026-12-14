@@ -59,16 +59,18 @@
 
   <script>
     const SUPABASE_URL = 'https://sugyoqfkwhzekevljlbj.supabase.co';
-    const SUPABASE_KEY = 'COLE_SUA_CHAVE_AQUI';
+    const SUPABASE_KEY = 'sb_publishable_mSEjnM3npmhW8s3RaVNNDA_42KRsvk_';
     const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     let currentLat = -26.1772;
     let currentLng = -50.3906;
     let currentFilter = null;
+    let isLoggedIn = false;
 
     function detectGPS() {
       if (!navigator.geolocation) {
         document.getElementById('locBadge').textContent = 'Raio 5 km';
+        if (isLoggedIn) loadFeed();
         return;
       }
       navigator.geolocation.getCurrentPosition(
@@ -76,22 +78,26 @@
           currentLat = pos.coords.latitude;
           currentLng = pos.coords.longitude;
           document.getElementById('locBadge').textContent = 'GPS Ativo · 5 km';
-          loadFeed();
+          if (isLoggedIn) loadFeed();
         },
         () => {
           document.getElementById('locBadge').textContent = 'Local padrão · 5 km';
-          loadFeed();
-        }
+          if (isLoggedIn) loadFeed();
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
       );
     }
 
     async function checkSession() {
+      detectGPS();
       const { data: { session } } = await sb.auth.getSession();
       if (session) {
+        isLoggedIn = true;
         document.getElementById('authSection').style.display = 'none';
         document.getElementById('feedSection').style.display = 'block';
-        detectGPS();
+        loadFeed();
       } else {
+        isLoggedIn = false;
         document.getElementById('authSection').style.display = 'block';
         document.getElementById('feedSection').style.display = 'none';
       }
