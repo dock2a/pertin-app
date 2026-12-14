@@ -37,6 +37,31 @@ jobs:
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n</manifest>#' "$MANIFEST"
           grep ACCESS_FINE_LOCATION "$MANIFEST"
 
+      - name: Apply app icon and splash
+        run: |
+          RES=android/app/src/main/res
+          ICON=www/icon.png
+          ORANGE='#FE6902'
+
+          for item in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+            IFS=: read -r d size fg <<< "$item"
+            convert "$ICON" -resize ${fg}x${fg} "$RES/mipmap-$d/ic_launcher_foreground.png"
+            convert -size 432x432 "xc:$ORANGE" \( "$ICON" -resize 576x576 \) -gravity center -composite -resize ${size}x${size} "$RES/mipmap-$d/ic_launcher.png"
+            cp "$RES/mipmap-$d/ic_launcher.png" "$RES/mipmap-$d/ic_launcher_round.png"
+          done
+
+          sed -i "s/#FFFFFF/$ORANGE/I" "$RES/values/ic_launcher_background.xml"
+
+          find "$RES" -name splash.png | while read -r f; do
+            dims=$(identify -format '%wx%h' "$f")
+            side=$(identify -format '%[fx:min(w,h)*3/4]' "$f")
+            convert -size "$dims" "xc:$ORANGE" \( "$ICON" -resize ${side}x${side} \) -gravity center -composite "$f"
+          done
+
+          sed -i "s|parent=\"Theme.SplashScreen\">|&<item name=\"windowSplashScreenBackground\">$ORANGE</item>|" "$RES/values/styles.xml"
+
+          rm "$ICON" android/app/src/main/assets/public/icon.png
+
       - name: Grant execute permission to gradlew
         run: chmod +x android/gradlew
 
